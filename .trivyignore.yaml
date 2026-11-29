@@ -3,7 +3,8 @@
 vulnerabilities:
   # The Caddy binary of the frontend image. The newest official caddy:2 image (2.11.9) is built
   # with golang.org/x/net 0.60.0; x/net 0.62.0 fixes this, and frontend/Dockerfile follows caddy:2.
-  # The frontend only serves static files behind the edge.
+  # The frontend only serves static files behind the edge. Checked again 2026-11-29: caddy 2.11.9
+  # is still the newest release and still on x/net 0.60.0.
   - id: CVE-2026-78661
     paths: [usr/bin/caddy]
-    expired_at: 2026-11-21
+    expired_at: 2026-12-20
