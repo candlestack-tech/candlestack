@@ -74,7 +74,7 @@ function Comparison() {
     >
       <thead>
         <tr className="text-[11.5px] text-muted-foreground">
-          <th scope="col" className={cn(CELL, 'w-[31%] text-left font-normal')}>
+          <th scope="col" className={cn(CELL, 'w-[31%] text-left font-normal max-sm:w-[24%]')}>
             <span className="sr-only">Backtest</span>
           </th>
           {['Return', 'Max DD', 'Sharpe'].map((head) => (

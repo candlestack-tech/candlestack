@@ -111,12 +111,13 @@ function Chart({ card }: { card: Card }) {
           className="fill-none stroke-up stroke-[1.5] [vector-effect:non-scaling-stroke]"
         />
       </svg>
-      <div className="mt-[3px] flex justify-between gap-2 font-mono text-[11px] whitespace-nowrap text-muted-foreground">
+      {/* Wraps in a narrow card rather than cut off the buy and hold figure. */}
+      <div className="mt-[3px] flex flex-wrap justify-between gap-x-2 font-mono text-[11px] whitespace-nowrap text-muted-foreground">
         <span>
           <i className="mr-[5px] inline-block w-3 border-t-[1.5px] border-up align-middle" />
           Strategy
         </span>
-        <span className="min-w-0 truncate">
+        <span>
           <i className="mr-[5px] inline-block w-3 border-t border-dashed border-muted-foreground align-middle" />
           Buy and hold {card.buyAndHold.value}
         </span>
@@ -134,11 +135,11 @@ function Numbers({ card }: { card: Card }) {
     ['Trades', card.trades, undefined],
   ] as const;
   return (
-    <dl className="my-2.5 grid grid-cols-[repeat(4,auto)] justify-between gap-1.5">
+    <dl className="my-2.5 grid grid-cols-[repeat(4,auto)] justify-between gap-1">
       {numbers.map(([term, value, tone]) => (
         <div key={term} className="last:text-right">
           <dt className="text-[11px] whitespace-nowrap text-muted-foreground">{term}</dt>
-          <dd className={cn('font-mono text-[13px] font-semibold whitespace-nowrap tabular-nums', tone)}>{value}</dd>
+          <dd className={cn('font-mono text-[12.5px] font-semibold whitespace-nowrap tabular-nums', tone)}>{value}</dd>
         </div>
       ))}
     </dl>
