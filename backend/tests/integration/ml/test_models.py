@@ -674,7 +674,7 @@ def test_a_manifest_that_does_not_fit_the_model_is_refused(ada, sql, caplog) -> 
 def test_every_check_runs_and_names_the_unknown_blocks(ada) -> None:
     model = ada.upload(keras_file("functional")).json()
     manifest = raw_manifest()
-    manifest["input"]["features"][4]["id"] = "pocket-pivot@1"
+    manifest["input"]["features"][4]["id"] = "stochastic@1"
     manifest["input"]["features"][1]["name"] = "open"
 
     problems = ada.set_manifest(model["id"], json.dumps(manifest)).json()
@@ -683,7 +683,7 @@ def test_every_check_runs_and_names_the_unknown_blocks(ada) -> None:
         {
             "check": "catalog",
             "field": "input.features[4].id",
-            "detail": "The catalog has no block pocket-pivot@1 yet, so it cannot run.",
+            "detail": "The catalog has no block stochastic@1 yet, so it cannot run.",
             "allowed": FEATURE_BLOCKS,
         },
         {
@@ -700,7 +700,7 @@ def test_every_check_runs_and_names_the_unknown_blocks(ada) -> None:
             "allowed": [[25, 23]],
         },
     ]
-    assert problems["unknown_blocks"] == ["pocket-pivot@1"]
+    assert problems["unknown_blocks"] == ["stochastic@1"]
 
 
 def test_a_document_that_is_no_manifest_is_refused(ada) -> None:

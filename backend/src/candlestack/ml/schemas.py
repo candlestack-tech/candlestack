@@ -310,7 +310,7 @@ class ManifestProblemOut(BaseModel):
     )
     detail: str = Field(
         description="What is wrong, in one sentence, and sometimes a second that says what to do",
-        examples=["The catalog has no block pocket-pivot@1 yet, so it cannot run."],
+        examples=["The catalog has no block stochastic@1 yet, so it cannot run."],
     )
     allowed: list[Any] | None = Field(
         description="The values that fit in `field` when the check knows them: the blocks of "
