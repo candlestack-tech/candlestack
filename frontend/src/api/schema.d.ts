@@ -3751,7 +3751,7 @@ export interface components {
             /**
              * Detail
              * @description What is wrong, in one sentence, and sometimes a second that says what to do
-             * @example The catalog has no block pocket-pivot@1 yet, so it cannot run.
+             * @example The catalog has no block stochastic@1 yet, so it cannot run.
              */
             detail: string;
             /**

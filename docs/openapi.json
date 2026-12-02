@@ -5116,7 +5116,7 @@
           "detail": {
             "description": "What is wrong, in one sentence, and sometimes a second that says what to do",
             "examples": [
-              "The catalog has no block pocket-pivot@1 yet, so it cannot run."
+              "The catalog has no block stochastic@1 yet, so it cannot run."
             ],
             "title": "Detail",
             "type": "string"

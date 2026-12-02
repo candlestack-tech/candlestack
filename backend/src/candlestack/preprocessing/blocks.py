@@ -183,11 +183,13 @@ BLESK_RULES: Mapping[str, Rule] = MappingProxyType(
         "sma@1": _percent_from_close,
         "ema@1": _percent_from_close,
         "ema@2": _percent_from_close,
+        "vwap@1": _percent_from_close,
         # An oscillator from 0 to 100: centered on 50, the ADX on 25.
         "rsi@1": _minus(50),
         "rsi@2": _minus(50),
         "aroon-up@1": _minus(50),
         "aroon-down@1": _minus(50),
+        "mfi@1": _minus(50),
         "adx@1": _minus(25),
         "adx@2": _minus(25),
         # A range in price: a percent of the close.
@@ -207,6 +209,10 @@ BLESK_RULES: Mapping[str, Rule] = MappingProxyType(
         "rel-high@1": _unchanged,
         "rel-low@1": _unchanged,
         "rel-close@1": _unchanged,
+        # The change of the OBV is over the mean volume already, as the BLESK data scaled it.
+        "obv-change@1": _unchanged,
+        "pocket-pivot@1": _unchanged,
+        "cmf@1": _unchanged,
     }
 )
 
