@@ -273,6 +273,50 @@ _INDICATORS = (
     ),
 )
 
+# The volume indicators of the BLESK models with volume (25 x 28), in the order of their input.
+_VOLUME_INDICATORS = (
+    _feature(
+        "mfi@1",
+        "Volume",
+        "Money flow index: the money flow of rising typical prices against all of it, 0 to 100",
+        ind.mfi,
+        ind.Mfi,
+        warm_up=(ind.mfi_warm_up, "window"),
+    ),
+    _feature(
+        "vwap@1",
+        "Volume",
+        "Volume-weighted average price: the mean typical price, weighted by volume",
+        ind.vwap,
+        ind.Vwap,
+    ),
+    _feature(
+        "obv-change@1",
+        "Volume",
+        "The change of the on-balance volume (the volume, signed by the close's move) over "
+        "the mean volume",
+        ind.obv_change,
+        ind.ObvChange,
+    ),
+    _feature(
+        "pocket-pivot@1",
+        "Volume",
+        "1 on a rising candle louder than the mean volume and size times the loudest falling "
+        "candle before it, -1 on the mirror image, else 0",
+        ind.pocket_pivot,
+        ind.PocketPivot,
+        warm_up=(ind.pocket_pivot_warm_up, "max(volume_window - 1, window + 1)"),
+    ),
+    _feature(
+        "cmf@1",
+        "Volume",
+        "Chaikin money flow: the volume weighted by where each close lies in its range, over "
+        "the volume",
+        ind.cmf,
+        ind.Cmf,
+    ),
+)
+
 
 def _candle_column(name: str) -> Block:
     return Block(
@@ -425,6 +469,7 @@ CATALOG: Mapping[str, Block] = MappingProxyType(
                 needs_session=True,
             ),
             *_INDICATORS,
+            *_VOLUME_INDICATORS,
             Block(
                 id="renko-direction@1",
                 step="feature",

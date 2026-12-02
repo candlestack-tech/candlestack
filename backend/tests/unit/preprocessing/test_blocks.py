@@ -126,6 +126,7 @@ def blesk_norm(feature: str, column: list[float | None]) -> list[float | None]:
         "sma@1",
         "ema@1",
         "ema@2",
+        "vwap@1",
     ],
 )
 def test_blesk_norm_takes_a_price_level_in_percent_from_the_close(feature: str) -> None:
@@ -139,6 +140,7 @@ def test_blesk_norm_takes_a_price_level_in_percent_from_the_close(feature: str) 
         ("rsi@2", [20.0, -50.0, 50.0]),
         ("aroon-up@1", [20.0, -50.0, 50.0]),
         ("aroon-down@1", [20.0, -50.0, 50.0]),
+        ("mfi@1", [20.0, -50.0, 50.0]),
         ("adx@1", [45.0, -25.0, 75.0]),
         ("adx@2", [45.0, -25.0, 75.0]),
     ],
@@ -168,6 +170,9 @@ def test_blesk_norm_takes_the_atr_in_percent_of_the_close(feature: str) -> None:
         "rel-high@1",
         "rel-low@1",
         "rel-close@1",
+        "obv-change@1",
+        "pocket-pivot@1",
+        "cmf@1",
     ],
 )
 def test_blesk_norm_keeps_a_feature_free_of_the_price_level(feature: str) -> None:
