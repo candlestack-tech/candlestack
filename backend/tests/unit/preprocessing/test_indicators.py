@@ -676,6 +676,28 @@ def test_the_mfi_is_100_while_typical_prices_rise() -> None:
     assert run("mfi@1", steady(20, 0.5), window=3)[-1] == 100.0
 
 
+def test_the_mfi_sees_no_change_where_ta_s_typical_prices_are_equal() -> None:
+    """The first two candles' prices add up to two sums that a division by 3 makes the same
+    typical price and a multiplication by 1 / 3 does not. ta sees no change on the second
+    candle, so with the third falling only a fall is in the window: an MFI of 0."""
+    first, second = 253.38241641058255, 253.38241641058258
+    assert first / 3 == second / 3
+    assert first * (1 / 3) != second * (1 / 3)
+    zeros = [0.0, 0.0, 0.0]
+    candles = pl.DataFrame(
+        {
+            "ts": [0, 1800, 3600],
+            "open": zeros,
+            "high": [first, second, 30.0],
+            "low": zeros,
+            "close": zeros,
+            "volume": [1.0, 1.0, 1.0],
+        }
+    )
+
+    assert run("mfi@1", candles, window=2) == [None, None, 0.0]
+
+
 def test_the_cmf_of_candles_without_a_range_is_0() -> None:
     flat = steady(10, 0.0)
 

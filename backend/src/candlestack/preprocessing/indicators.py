@@ -489,7 +489,11 @@ def talib_macd_diff(frame: pl.DataFrame, params: Macd) -> pl.Series:
 
 
 def _typical_price() -> pl.Expr:
-    return (HIGH + LOW + CLOSE) / 3
+    # Polars divides by a scalar as a multiplication by its inverse, which can change the last
+    # bit; the MFI compares typical prices for equality, so divide as ta (numpy) does.
+    return (HIGH + LOW + CLOSE).map_batches(
+        lambda total: pl.Series(np.divide(total.to_numpy(), 3.0)), return_dtype=pl.Float64
+    )
 
 
 def mfi_warm_up(params: Mfi) -> int:

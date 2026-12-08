@@ -473,11 +473,11 @@ def test_the_volume_block_gives_his_normalized_column(stock: str, column: str) -
     ours = frame.select(
         "unix", ours=norm.run(values, frame["close"], VOLUME[column], norm.params())
     )
-    rows = ours.slice(block.warm_up(block.params())).join(
-        pl.read_parquet(normalized, columns=["unix", column]).rename({column: "his"}),
-        on="unix",
-        how="inner",
-    )
+    his = pl.read_parquet(normalized, columns=["unix", column]).rename({column: "his"})
+    if column == "obv":
+        # His first row of obv is copied from his second (research #262); no triple uses it.
+        his = his.sort("unix").slice(1)
+    rows = ours.slice(block.warm_up(block.params())).join(his, on="unix", how="inner")
     assert rows.height > 0, f"{stock} has no row of {column} after the warm-up"
     a, b = rows["ours"].to_numpy(), rows["his"].to_numpy()
 
