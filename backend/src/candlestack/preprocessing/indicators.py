@@ -27,7 +27,7 @@ import numpy as np
 import polars as pl
 from pydantic import BaseModel, ConfigDict, Field
 
-HIGH, LOW, CLOSE = pl.col("high"), pl.col("low"), pl.col("close")
+HIGH, LOW, CLOSE, VOLUME = pl.col("high"), pl.col("low"), pl.col("close"), pl.col("volume")
 # How many smoothing windows a recursive block needs until its start weighs under 1e-6:
 # (1 - 2 / (n + 1)) ** (7 n) and (1 - 1 / n) ** (14 n) are both below e ** -14.
 EMA_WINDOWS = 7
@@ -98,6 +98,30 @@ class Adx(_Params):
 
 class Aroon(_Params):
     window: Window = _window(25)
+
+
+class Mfi(_Params):
+    window: Window = _window(14)
+
+
+class Vwap(_Params):
+    window: Window = _window(14)
+
+
+class Cmf(_Params):
+    window: Window = _window(14)
+
+
+class ObvChange(_Params):
+    window: Window = _window(50, "Candles in the mean volume")
+
+
+class PocketPivot(_Params):
+    window: Window = _window(
+        9, "Candles before this one whose largest volume of the other direction it must beat"
+    )
+    size: Multiple = Field(default=1.3, description="How many times that largest volume")
+    volume_window: Window = _window(50, "Candles in the mean volume it must also beat")
 
 
 class Sma(_Params):
@@ -458,3 +482,88 @@ def talib_macd_diff(frame: pl.DataFrame, params: Macd) -> pl.Series:
     line = _talib_ema(CLOSE, fast, slow - 1) - _talib_ema(CLOSE, slow, slow - 1)
     signal = _talib_ema(line, params.signal, slow + params.signal - 2)
     return _values(frame, line - signal, talib_macd_warm_up(params))
+
+
+# The volume indicators of the BLESK models with volume (25 x 28, research #117): MFI, VWAP and
+# CMF as ``ta`` 0.11 computes them, OBV and the pocket pivot as the research code does.
+
+
+def _typical_price() -> pl.Expr:
+    # Polars divides by a scalar as a multiplication by its inverse, which can change the last
+    # bit; the MFI compares typical prices for equality, so divide as ta (numpy) does.
+    return (HIGH + LOW + CLOSE).map_batches(
+        lambda total: pl.Series(np.divide(total.to_numpy(), 3.0)), return_dtype=pl.Float64
+    )
+
+
+def mfi_warm_up(params: Mfi) -> int:
+    # The first candle of the window has no typical price before it, so it waits one more.
+    return params.window
+
+
+def mfi(frame: pl.DataFrame, params: Mfi) -> pl.Series:
+    """``mfi@1``: ``ta``'s money flow index, ``100 - 100 / (1 + rising / falling)`` of the sums
+    over the last ``window`` candles of the money flow (typical price times volume) of the
+    candles whose typical price rose and of those whose fell; 100 when none fell, NaN, as in
+    ``ta``, when no money flowed either way."""
+    price = _typical_price()
+    before = price.shift(1)
+    flow = price * VOLUME
+    rising = pl.when(price > before).then(flow).otherwise(0.0).rolling_sum(params.window)
+    falling = pl.when(price < before).then(flow).otherwise(0.0).rolling_sum(params.window)
+    return _values(frame, 100 - 100 / (1 + rising / falling), mfi_warm_up(params))
+
+
+def vwap(frame: pl.DataFrame, params: Vwap) -> pl.Series:
+    """``vwap@1``: ``ta``'s volume-weighted average price, the typical prices of the last
+    ``window`` candles weighted by their volumes."""
+    weighted = (_typical_price() * VOLUME).rolling_sum(params.window)
+    return _values(frame, weighted / VOLUME.rolling_sum(params.window), params.window - 1)
+
+
+def cmf(frame: pl.DataFrame, params: Cmf) -> pl.Series:
+    """``cmf@1``: ``ta``'s Chaikin money flow, each candle's volume weighted by where its close
+    lies in its range (1 at the high, -1 at the low, 0 for a candle without a range), summed
+    over the last ``window`` candles over their volume."""
+    where = pl.when(HIGH == LOW).then(0.0).otherwise((2 * CLOSE - HIGH - LOW) / (HIGH - LOW))
+    flow = (where * VOLUME).rolling_sum(params.window)
+    return _values(frame, flow / VOLUME.rolling_sum(params.window), params.window - 1)
+
+
+def obv_change(frame: pl.DataFrame, params: ObvChange) -> pl.Series:
+    """``obv-change@1``: the change of the on-balance volume over the mean volume of the last
+    ``window`` candles: the candle's volume, signed by the move of its close (0 when it did
+    not move), over that mean. The on-balance volume itself is a sum from the first candle, so
+    its level depends on where the candles start; the BLESK models take only this change."""
+    signed = CLOSE.diff().sign() * VOLUME
+    return _values(frame, signed / VOLUME.rolling_mean(params.window), params.window - 1)
+
+
+def pocket_pivot_warm_up(params: PocketPivot) -> int:
+    # The earliest of the `window` candles before needs the close before it.
+    return max(params.volume_window - 1, params.window + 1)
+
+
+def pocket_pivot(frame: pl.DataFrame, params: PocketPivot) -> pl.Series:
+    """``pocket-pivot@1``: 1 on a candle whose close did not fall, closes above the middle of
+    its range and has a volume above the mean volume of the last ``volume_window`` candles and
+    above ``size`` times the largest volume of a falling close in the ``window`` candles before
+    it; -1 on the mirror image (a falling close below the middle, against the largest volume of
+    a rising close); else 0."""
+    change = CLOSE.diff()
+    above_mean = VOLUME - VOLUME.rolling_mean(params.volume_window) > 0
+    from_middle = CLOSE - (HIGH + LOW) / 2
+
+    def beats(moved: pl.Expr) -> pl.Expr:
+        """The volume is above ``size`` times the largest of the earlier candles that moved."""
+        largest = pl.when(moved).then(VOLUME).otherwise(0.0).shift(1).rolling_max(params.window)
+        return VOLUME - params.size * largest > 0
+
+    value = (
+        pl.when((change >= 0) & above_mean & beats(change < 0) & (from_middle > 0))
+        .then(1.0)
+        .when((change < 0) & above_mean & beats(change > 0) & (from_middle < 0))
+        .then(-1.0)
+        .otherwise(0.0)
+    )
+    return _values(frame, value, pocket_pivot_warm_up(params))

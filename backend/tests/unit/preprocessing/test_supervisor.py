@@ -446,3 +446,48 @@ def as_his(rows: pl.DataFrame, name: str) -> np.ndarray:
     if name == "direction":
         within |= ~rows["his_bricks"].to_numpy()
     return within
+
+
+# The volume features of the 25 x 28 models, each with the block that gives it, compared after
+# blesk-norm@1 with his normalized column: his OBV is a running sum, of which the models take
+# only the change over the mean volume (obv-change@1), and his pocket pivot is only in his
+# normalized data.
+VOLUME = {
+    "mfi": "mfi@1",
+    "vwap": "vwap@1",
+    "obv": "obv-change@1",
+    "pocket_pivot": "pocket-pivot@1",
+    "cmf": "cmf@1",
+}
+
+
+@pytest.mark.parametrize("column", list(VOLUME))
+@pytest.mark.parametrize("stock", STOCKS)
+def test_the_volume_block_gives_his_normalized_column(stock: str, column: str) -> None:
+    normalized = ROOT / stock / "normalized.parquet"
+    if not normalized.is_file() or column not in pl.read_parquet_schema(normalized):
+        pytest.skip(f"{stock} has no {column} in a normalized.parquet")
+    block, norm = CATALOG[VOLUME[column]], CATALOG["blesk-norm@1"]
+    frame = candles(stock)
+    values = block.run(frame, block.params())
+    ours = frame.select(
+        "unix", ours=norm.run(values, frame["close"], VOLUME[column], norm.params())
+    )
+    his = pl.read_parquet(normalized, columns=["unix", column]).rename({column: "his"})
+    if column == "obv":
+        # His first row of obv is copied from his second (research #262); no triple uses it.
+        his = his.sort("unix").slice(1)
+    rows = ours.slice(block.warm_up(block.params())).join(his, on="unix", how="inner")
+    assert rows.height > 0, f"{stock} has no row of {column} after the warm-up"
+    a, b = rows["ours"].to_numpy(), rows["his"].to_numpy()
+
+    if column == "pocket_pivot":
+        within = a == b
+    else:
+        atol = PERCENT_ATOL if column == "vwap" else 1e-8
+        within = np.isclose(a, b, rtol=1e-6, atol=atol)
+    # Aggregates only, never his values.
+    assert within.all(), (
+        f"{stock} {column}: {int((~within).sum())} of {rows.height} rows differ, "
+        f"max |diff| {float(np.nanmax(np.abs(a - b))):.3g}"
+    )

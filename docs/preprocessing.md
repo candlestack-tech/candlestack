@@ -338,6 +338,25 @@ every candle from its first.
   `tsi`, `atr`, `adx`, `ema20`, `ema50` and `macd_diff` from the `@2` blocks on every row of
   all 521 stocks, from the first, within `rtol` 1e-6 and `atol` 1e-8.
 
+#### The volume indicators
+
+The BLESK models with volume (25 x 28) also take five volume features, in this order in their
+input after `tsi` (`mfi`, `vwap`), after `adx` (`obv`, `pocket_pivot`, `cmf`). MFI, VWAP and
+CMF are `ta` 0.11's; OBV and the pocket pivot are the research code's ([research #117],
+[research #264]). The 25 x 23 and 25 x 7 models take none of them.
+
+| Input column | Block | Parameters (defaults) | Warm-up (candles) | Group |
+| --- | --- | --- | --- | --- |
+| `mfi` | `mfi@1`: the money flow index, `100 - 100 / (1 + rising / falling)` of the money flow (typical price `(high + low + close) / 3` times volume) of the candles whose typical price rose and fell over the last `window`; 100 when none fell, NaN when no money flowed, as in `ta` | `window` 14 | `window` (the first candle of a window has no typical price before it) | Volume |
+| `vwap` | `vwap@1`: the volume-weighted mean typical price of the last `window` candles | `window` 14 | `window - 1` | Volume |
+| `obv` | `obv-change@1`: the change of the on-balance volume, the candle's volume signed by its close's move (0 when the close did not move), over the mean volume of the last `window` candles. The OBV itself is a running sum from the first candle, so its level depends on where the candles start; the models take only this change, which is what their normalization makes of it | `window` 50 | `window - 1` | Volume |
+| `pocket_pivot` | `pocket-pivot@1`: 1 on a candle whose close did not fall, lies above the middle of its range and whose volume beats the mean volume of the last `volume_window` candles and `size` times the largest volume of a falling close in the `window` candles before it; -1 on the mirror image; else 0 | `window` 9, `size` 1.3, `volume_window` 50 | `max(volume_window - 1, window + 1)` | Volume |
+| `cmf` | `cmf@1`: the Chaikin money flow, each volume weighted by where the close lies in its range (1 at the high, -1 at the low, 0 for a candle without a range), summed over the last `window` candles over their volume | `window` 14 | `window - 1` | Volume |
+
+`blesk-norm@1` scales them as the BLESK data did: `vwap` as a price level, `mfi` centered on
+50, and `obv-change@1`, `pocket-pivot@1` and `cmf@1` as they are. A window without volume
+gives NaN for MFI, VWAP and CMF as in `ta`, and the run then stops at that row as at any hole.
+
 Not here: `direction` is `renko-direction@1`, the direction of a Renko triple
 ([below](#renko-triples)). `rel_open`, `rel_high`, `rel_low` and `rel_close` are
 `rel-open@1` to `rel-close@1`, [below](#the-relative-prices). `is_last_bar` is
@@ -543,17 +562,15 @@ look ahead and needs no fitted numbers.
 
 | Rule | Features (blocks) | Value |
 | --- | --- | --- |
-| a price level, in percent from the close | `bollinger-high@1`, `bollinger-low@1`, `keltner-high@1`, `keltner-low@1`, `sma@1`, `ema@1`, `ema@2` | (x / close - 1) x 100 |
-| an oscillator, centered | `rsi@1`, `rsi@2`, `aroon-up@1`, `aroon-down@1`; `adx@1`, `adx@2` | x - 50; x - 25 |
+| a price level, in percent from the close | `bollinger-high@1`, `bollinger-low@1`, `keltner-high@1`, `keltner-low@1`, `sma@1`, `ema@1`, `ema@2`, `vwap@1` | (x / close - 1) x 100 |
+| an oscillator, centered | `rsi@1`, `rsi@2`, `aroon-up@1`, `aroon-down@1`, `mfi@1`; `adx@1`, `adx@2` | x - 50; x - 25 |
 | a range, in percent of the close | `atr@1`, `atr@2` | x / close x 100 |
-| as it is | `squeeze@1`, `roc@1`, `tsi@1`, `tsi@2`, `aroon@1`, `macd-diff@1`, `macd-diff@2`, `renko-direction@1`, `session-last-candle@1`, `rel-open@1` ... `rel-close@1` | x |
+| as it is | `squeeze@1`, `roc@1`, `tsi@1`, `tsi@2`, `aroon@1`, `macd-diff@1`, `macd-diff@2`, `renko-direction@1`, `session-last-candle@1`, `rel-open@1` ... `rel-close@1`, `obv-change@1`, `pocket-pivot@1`, `cmf@1` | x |
 
 A feature whose block has no rule (`open@1` ... `volume@1`, or a block added later) cannot take
 it: the manifest fails the `catalog` check ("input.features[0].norm is blesk-norm@1, which has
 no rule for open@1"), before anything runs. The rules live in `blocks.BLESK_RULES`; changing
 one makes a new version (`blesk-norm@2`), as for every block.
-The BLESK data also has `obv`, `mfi`, `vwap` and `cmf`, scaled in their own ways, which the
-NO-VOL models do not take and the catalog does not have.
 
 The evidence: research #262 reproduces every column of the BLESK normalized data from its
 indicators with these rules on every row of four stocks, within 1.4e-14. The golden tests
@@ -670,4 +687,5 @@ reward and `pocket_pivot` (#264), and his predictions reproduced from raw candle
 [research #118]: https://github.com/candlestack-tech/research/blob/main/notes/118-indicators.md
 [research #262]: https://github.com/candlestack-tech/research/blob/main/notes/262-normalization.md
 [research #263]: https://github.com/candlestack-tech/research/blob/main/notes/263-renko-rules.md
+[research #264]: https://github.com/candlestack-tech/research/blob/main/notes/264-reward-pocket-pivot.md
 [research #265]: https://github.com/candlestack-tech/research/blob/main/notes/265-reproduce-predictions.md

@@ -39,6 +39,8 @@ INDICATORS = {
     "macd-diff@1": "Trend",
     "macd-diff@2": "Trend",
 }
+# The volume indicators of the BLESK models with volume, in the order of their input.
+VOLUME_INDICATORS = ["mfi@1", "vwap@1", "obv-change@1", "pocket-pivot@1", "cmf@1"]
 # The columns of a Kagi line's rows.
 KAGI_FEATURES = ["kagi-direction@1", "kagi-length@1", "kagi-yang@1"]
 
@@ -57,6 +59,7 @@ def test_the_blocks_are_registered() -> None:
         **dict.fromkeys(RELATIVE, "feature"),
         "session-last-candle@1": "feature",
         **dict.fromkeys(INDICATORS, "feature"),
+        **dict.fromkeys(VOLUME_INDICATORS, "feature"),
         "renko-direction@1": "feature",
         **dict.fromkeys(KAGI_FEATURES, "feature"),
         "none@1": "normalization",
@@ -98,6 +101,7 @@ def test_the_catalog_lists_the_blocks_by_step() -> None:
         *RELATIVE,
         "session-last-candle@1",
         *INDICATORS,
+        *VOLUME_INDICATORS,
         "renko-direction@1",
         *KAGI_FEATURES,
         "none@1",
@@ -126,6 +130,7 @@ def test_the_features_are_in_their_display_groups() -> None:
         **dict.fromkeys(["open@1", "high@1", "low@1", "close@1", "volume@1"], "Candle"),
         **dict.fromkeys([*RELATIVE, "session-last-candle@1"], "Candle"),
         **INDICATORS,
+        **dict.fromkeys(VOLUME_INDICATORS, "Volume"),
         "renko-direction@1": "Brick",
         **dict.fromkeys(KAGI_FEATURES, "Line"),
     }

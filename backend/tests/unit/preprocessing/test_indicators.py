@@ -1,6 +1,7 @@
 """The indicator blocks by hand: on a few candles for the ones over a window, against plain loops
 of the ``ta`` library's formulas for the recursive ones and of TA-Lib's for their @2 versions,
-and their warm-ups."""
+against plain loops of ``ta``'s and the research code's formulas for the volume ones, and their
+warm-ups."""
 
 import itertools
 import math
@@ -71,7 +72,7 @@ def random_walk(rows: int, seed: int) -> pl.DataFrame:
             "high": np.maximum(open_, close) * (1 + np.abs(rng.normal(0, 0.003, rows))),
             "low": np.minimum(open_, close) * (1 - np.abs(rng.normal(0, 0.003, rows))),
             "close": close,
-            "volume": np.ones(rows),
+            "volume": rng.uniform(100, 1000, rows),
         }
     )
 
@@ -541,3 +542,170 @@ def test_the_2_adx_holds_where_the_candles_stop_moving() -> None:
     assert adx[3:] == [pytest.approx(value, rel=1e-9) for value in expected[3:]]
     assert adx[29] == pytest.approx(100.0)
     assert adx[-1] == adx[-30]
+
+
+# The volume indicators against plain loops of ta 0.11's formulas (MFI, VWAP, CMF) and of the
+# research code's (OBV, the pocket pivot, research #117), NaN where they have no value.
+
+
+def mfi_by_hand(frame: pl.DataFrame, window: int) -> list[float]:
+    high, low, close = frame["high"].to_list(), frame["low"].to_list(), frame["close"].to_list()
+    volume = frame["volume"].to_list()
+    price = [sum(values) / 3 for values in zip(high, low, close, strict=True)]
+    flow = [0.0] + [
+        price[i]
+        * volume[i]
+        * (1 if price[i] > price[i - 1] else -1 if price[i] < price[i - 1] else 0)
+        for i in range(1, frame.height)
+    ]
+    out = [NAN] * (window - 1)
+    for end in range(window, frame.height + 1):
+        rising = sum(value for value in flow[end - window : end] if value >= 0)
+        falling = -sum(value for value in flow[end - window : end] if value < 0)
+        out.append(100.0 if falling == 0 else 100 - 100 / (1 + rising / falling))
+    return out
+
+
+def vwap_by_hand(frame: pl.DataFrame, window: int) -> list[float]:
+    rows = frame.to_dicts()
+    out = [NAN] * (window - 1)
+    for end in range(window, frame.height + 1):
+        last = rows[end - window : end]
+        weighted = sum(
+            (row["high"] + row["low"] + row["close"]) / 3 * row["volume"] for row in last
+        )
+        out.append(weighted / sum(row["volume"] for row in last))
+    return out
+
+
+def cmf_by_hand(frame: pl.DataFrame, window: int) -> list[float]:
+    rows = frame.to_dicts()
+    out = [NAN] * (window - 1)
+    for end in range(window, frame.height + 1):
+        last = rows[end - window : end]
+        flow = sum(
+            ((row["close"] - row["low"]) - (row["high"] - row["close"]))
+            / (row["high"] - row["low"])
+            * row["volume"]
+            for row in last
+        )
+        out.append(flow / sum(row["volume"] for row in last))
+    return out
+
+
+def obv_change_by_hand(frame: pl.DataFrame, window: int) -> list[float]:
+    """The research code: the OBV a running sum of the signed volume from the first candle,
+    then its change over the mean volume of ``window`` candles."""
+    close, volume = frame["close"].to_list(), frame["volume"].to_list()
+    obv = [volume[0]]
+    for i in range(1, frame.height):
+        sign = (close[i] > close[i - 1]) - (close[i] < close[i - 1])
+        obv.append(obv[-1] + sign * volume[i])
+    mean = [NAN] * (window - 1) + [
+        sum(volume[end - window : end]) / window for end in range(window, frame.height + 1)
+    ]
+    return [NAN] + [(obv[i] - obv[i - 1]) / mean[i] for i in range(1, frame.height)]
+
+
+def pocket_pivot_by_hand(
+    frame: pl.DataFrame, window: int, size: float, volume_window: int
+) -> list[float]:
+    """The research code's pocket pivot (its LENGTH is ``window + 1``)."""
+    high, low, close = frame["high"].to_list(), frame["low"].to_list(), frame["close"].to_list()
+    volume = frame["volume"].to_list()
+    out: list[float] = []
+    for i in range(frame.height):
+        if i < max(volume_window - 1, window + 1):
+            out.append(NAN)
+            continue
+        change = close[i] - close[i - 1]
+        before = range(i - window, i)
+        down = max(volume[j] if close[j] < close[j - 1] else 0.0 for j in before)
+        up = max(volume[j] if close[j] > close[j - 1] else 0.0 for j in before)
+        loud = volume[i] > sum(volume[i - volume_window + 1 : i + 1]) / volume_window
+        middle = (high[i] + low[i]) / 2
+        if change >= 0 and loud and volume[i] > size * down and close[i] > middle:
+            out.append(1.0)
+        elif change < 0 and loud and volume[i] > size * up and close[i] < middle:
+            out.append(-1.0)
+        else:
+            out.append(0.0)
+    return out
+
+
+@pytest.mark.parametrize(
+    ("block", "params", "by_hand"),
+    [
+        ("mfi@1", {"window": 3}, lambda frame: mfi_by_hand(frame, 3)),
+        ("mfi@1", {}, lambda frame: mfi_by_hand(frame, 14)),
+        ("vwap@1", {"window": 3}, lambda frame: vwap_by_hand(frame, 3)),
+        ("vwap@1", {}, lambda frame: vwap_by_hand(frame, 14)),
+        ("cmf@1", {"window": 3}, lambda frame: cmf_by_hand(frame, 3)),
+        ("cmf@1", {}, lambda frame: cmf_by_hand(frame, 14)),
+        ("obv-change@1", {"window": 4}, lambda frame: obv_change_by_hand(frame, 4)),
+        ("obv-change@1", {}, lambda frame: obv_change_by_hand(frame, 50)),
+        (
+            "pocket-pivot@1",
+            {"window": 3, "size": 1.1, "volume_window": 4},
+            lambda frame: pocket_pivot_by_hand(frame, 3, 1.1, 4),
+        ),
+        ("pocket-pivot@1", {}, lambda frame: pocket_pivot_by_hand(frame, 9, 1.3, 50)),
+    ],
+)
+def test_a_volume_block_follows_its_reference_formula_after_its_warm_up(
+    block: str, params: dict[str, Any], by_hand: Any
+) -> None:
+    frame = random_walk(300, 2)
+    count = CATALOG[block].warm_up(CATALOG[block].params.model_validate(params))
+    ours = run(block, frame, **params)
+
+    assert ours[:count] == [None] * count
+    np.testing.assert_allclose(
+        np.array(ours[count:], dtype=float), by_hand(frame)[count:], rtol=1e-12, atol=1e-12
+    )
+
+
+def test_a_pocket_pivot_is_found_both_ways() -> None:
+    """The reference test above holds on candles that have pivots of both signs."""
+    values = run("pocket-pivot@1", random_walk(300, 2), window=3, size=1.1, volume_window=4)
+
+    assert {1.0, -1.0, 0.0} <= set(values)
+
+
+def test_the_mfi_is_100_while_typical_prices_rise() -> None:
+    assert run("mfi@1", steady(20, 0.5), window=3)[-1] == 100.0
+
+
+def test_the_mfi_sees_no_change_where_ta_s_typical_prices_are_equal() -> None:
+    """The first two candles' prices add up to two sums that a division by 3 makes the same
+    typical price and a multiplication by 1 / 3 does not. ta sees no change on the second
+    candle, so with the third falling only a fall is in the window: an MFI of 0."""
+    first, second = 253.38241641058255, 253.38241641058258
+    assert first / 3 == second / 3
+    assert first * (1 / 3) != second * (1 / 3)
+    zeros = [0.0, 0.0, 0.0]
+    candles = pl.DataFrame(
+        {
+            "ts": [0, 1800, 3600],
+            "open": zeros,
+            "high": [first, second, 30.0],
+            "low": zeros,
+            "close": zeros,
+            "volume": [1.0, 1.0, 1.0],
+        }
+    )
+
+    assert run("mfi@1", candles, window=2) == [None, None, 0.0]
+
+
+def test_the_cmf_of_candles_without_a_range_is_0() -> None:
+    flat = steady(10, 0.0)
+
+    assert (
+        run("cmf@1", flat.with_columns(high=pl.col("close"), low=pl.col("close")), window=3)[-1]
+        == 0.0
+    )
+
+
+def test_the_obv_change_is_0_where_the_close_did_not_move() -> None:
+    assert run("obv-change@1", steady(10, 0.0), window=3)[3:] == [0.0] * 7
