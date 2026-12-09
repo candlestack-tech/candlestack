@@ -272,7 +272,7 @@ services:
   # container, which owns its volumes and reads the app's world-readable files, without any
   # capability.
   models-backup:
-    image: offen/docker-volume-backup:v2.50.1@sha256:06fccb4c6ff79c4d5e4a839ace17c174da82a9327f43594f8a2c6a15f43bc660
+    image: offen/docker-volume-backup:v2.51.0@sha256:9b611d0a0f87add85a05ad7e13110f6d64363da8515da7103fc564a77d079c3f
     restart: unless-stopped
     environment:
       BACKUP_CRON_EXPRESSION: "30 0 * * 0"
