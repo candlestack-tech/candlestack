@@ -7,7 +7,7 @@
 
 # The app's static build. Node on the release line the CI job `frontend` uses, pinned by digest:
 # this stage only builds, nothing of it reaches the image that runs.
-FROM node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS build
+FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm \
